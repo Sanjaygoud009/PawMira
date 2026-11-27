@@ -109,4 +109,59 @@ const awardHearts = async ({ userId, actionType, points, reportId = null, refere
   }
 };
 
-module.exports = { awardHearts };
+const revokeHearts = async ({ userId, actionType, reportId = null }) => {
+  try {
+    if (!userId) return null;
+
+    let points = 0;
+    if (reportId) {
+      const tx = await HeartTransaction.findOneAndDelete({
+        user_id: userId,
+        report_id: reportId,
+        action_type: actionType,
+      });
+      if (tx) {
+        points = tx.points;
+      }
+    }
+
+    if (!points) {
+      if (actionType === 'rescue_accepted') points = 3;
+      else if (actionType === 'safe_marked') points = 10;
+      else if (actionType === 'report_created') points = 1;
+      else if (actionType === 'pet_reunited') points = 10;
+    }
+
+    const user = await User.findById(userId);
+    if (!user) return null;
+
+    user.hearts = Math.max(0, (user.hearts || 0) - points);
+
+    // Determine new level
+    let newLevel = 'Animal Friend 🐾';
+    for (const threshold of LEVEL_THRESHOLDS) {
+      if (user.hearts <= threshold.max) {
+        newLevel = threshold.title;
+        break;
+      }
+    }
+    user.hero_level = newLevel;
+
+    // Update metrics
+    if (actionType === 'safe_marked') {
+      user.rescue_count = Math.max(0, (user.rescue_count || 1) - 1);
+    }
+    if (actionType === 'pet_reunited') {
+      user.reunited_pets_count = Math.max(0, (user.reunited_pets_count || 1) - 1);
+    }
+
+    await user.save();
+    console.log(`[GAMIFICATION] Revoked ${points} hearts from user ${userId} for ${actionType}`);
+    return user;
+  } catch (error) {
+    console.error(`[GAMIFICATION_ERROR] revokeHearts: ${error.message}`);
+    throw error;
+  }
+};
+
+module.exports = { awardHearts, revokeHearts };

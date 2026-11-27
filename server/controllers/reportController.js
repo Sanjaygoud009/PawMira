@@ -2,8 +2,9 @@ const Report = require('../models/Report');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const RescueMessage = require('../models/RescueMessage');
+const HeartTransaction = require('../models/HeartTransaction');
 const mongoose = require('mongoose');
-const { awardHearts } = require('../utils/gamification');
+const { awardHearts, revokeHearts } = require('../utils/gamification');
 const { cleanupRejectedImage, validateAnimalImage, validateRescueProofImage } = require('../utils/imageValidator');
 const cloudinary = require('../config/cloudinary');
 const { parseReportsQuery } = require('../utils/reportQuery');
@@ -399,6 +400,9 @@ exports.cancelResponse = async (req, res) => {
 
     await report.save();
 
+    // Revoke the 3 hearts awarded for accepting rescue since responder cancelled
+    await revokeHearts({ userId: req.user._id, actionType: 'rescue_accepted', reportId: report._id });
+
     const populatedReport = await Report.findById(report._id)
       .populate('primary_responder', 'name')
       .populate('backup_responders', 'name')
@@ -553,6 +557,9 @@ exports.resolveReport = async (req, res) => {
     const { resolved_by_name, resolved_by_role } = req.body;
     const report = await Report.findById(id);
     if (!report || report.is_deleted) return res.status(404).json({ message: 'Report not found' });
+    if (report.status === 'safe') {
+      return res.status(400).json({ message: 'This rescue has already been marked as safe' });
+    }
 
     if (!req.user) {
       return res.status(401).json({ message: 'Authentication required' });
@@ -866,5 +873,46 @@ exports.getPublicStats = async (req, res) => {
   } catch (error) {
     console.error('Stats error:', error);
     res.status(500).json({ message: 'Error fetching stats' });
+  }
+};
+
+// @desc    Get hearts earned by a user for a specific rescue (Rescue Hero feature)
+// @route   GET /api/reports/:id/hearts-earned
+exports.getRescueHearts = async (req, res) => {
+  try {
+    const report = await Report.findById(req.params.id);
+    if (!report) {
+      return res.status(404).json({ message: 'Report not found' });
+    }
+
+    // Must be safely resolved
+    if (report.status !== 'safe') {
+      return res.status(400).json({ message: 'Rescue is not marked safe yet' });
+    }
+
+    const userId = req.user._id.toString();
+    const primaryId = report.primary_responder?.toString();
+    const backupIds = report.backup_responders?.map(id => id.toString()) || [];
+
+    // Verify user is in the crew (Primary or Backup)
+    const isCrew = (primaryId === userId) || backupIds.includes(userId);
+    
+    if (!isCrew) {
+      return res.status(403).json({ message: 'Only rescue crew members can access this' });
+    }
+
+    // Query HeartTransactions for this report and user
+    const transactions = await HeartTransaction.find({
+      user_id: req.user._id,
+      report_id: report._id
+    });
+
+    // Sum the points
+    const totalEarned = transactions.reduce((sum, t) => sum + t.points, 0);
+
+    res.json({ hearts: totalEarned });
+  } catch (error) {
+    console.error('Error fetching rescue hearts:', error);
+    res.status(500).json({ message: 'Error fetching rescue hearts' });
   }
 };
