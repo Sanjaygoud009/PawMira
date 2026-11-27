@@ -14,7 +14,8 @@ const {
   getPublicStats,
   cancelResponse,
   requestRoleTransfer,
-  respondToRoleTransfer
+  respondToRoleTransfer,
+  getRescueHearts
 } = require('../controllers/reportController');
 const { protect, authorize, optionalAuth } = require('../middleware/auth');
 const upload = require('../middleware/upload');
@@ -43,6 +44,7 @@ router.post('/:id/transfer-respond', protect, respondToRoleTransfer);
 router.post('/:id/update', protect, upload.single('image'), addReportUpdate);
 router.post('/:id/monitor', protect, toggleMonitor);
 router.post('/:id/flag', protect, addCommunityFlag);
+router.get('/:id/hearts-earned', protect, getRescueHearts);
 
 // Protected — legacy update report status
 router.patch('/:id', protect, updateReport);

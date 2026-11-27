@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import api from '../../utils/api';
 import Timeline from '../ui/Timeline';
 import RescueChat from '../chat/RescueChat';
+import HeroCardModal from '../ui/HeroCardModal';
 
 import { getSafeImageUrl } from '../../utils/imageUtils';
 
@@ -26,6 +27,7 @@ const STATUS_CONFIG = {
 export default function RescueCard({ report, onUpdate, user }) {
   const [loading, setLoading] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [isHeroCardOpen, setIsHeroCardOpen] = useState(false);
 
   const handleRespond = async () => {
     if (!user) return toast.error('Please login to respond.');
@@ -134,6 +136,7 @@ export default function RescueCard({ report, onUpdate, user }) {
   const isBackup = Boolean(user && report.backup_responders?.some(b => strId(b) === user._id));
   const isMonitoring = Boolean(user && report.monitors?.some(m => strId(m) === user._id));
   const canChat = Boolean(user && (isPrimary || isBackup || isMonitoring || strId(report.reporter_id) === user._id));
+  const isEligibleForCard = report.status === 'safe' && (isPrimary || isBackup);
 
   const userAcceptedEvents = report.timeline?.filter(e =>
     e.event_type === 'accepted' && (strId(e.user_id) === user?._id)
@@ -372,12 +375,22 @@ export default function RescueCard({ report, onUpdate, user }) {
               )}
             </div>
           ) : report.status === 'safe' ? (
-            <button
-              disabled={true}
-              className="flex-1 bg-green-50 text-success border border-success/30 py-2 rounded-xl text-sm font-bold cursor-default shadow-sm flex items-center justify-center gap-2"
-            >
-              <CheckCircle size={16} /> Rescue Resolved
-            </button>
+            <div className="flex flex-col gap-2 flex-1 min-w-0">
+              <button
+                disabled={true}
+                className="w-full bg-green-50 text-success border border-success/30 py-2 rounded-xl text-sm font-bold cursor-default shadow-sm flex items-center justify-center gap-2"
+              >
+                <CheckCircle size={16} /> Rescue Resolved
+              </button>
+              {isEligibleForCard && (
+                <button
+                  onClick={() => setIsHeroCardOpen(true)}
+                  className="w-full bg-gradient-to-r from-pink-500 to-rose-500 text-white py-2 rounded-xl text-sm font-bold shadow-md hover:shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2"
+                >
+                  ❤️ Create Rescue Hero Card
+                </button>
+              )}
+            </div>
           ) : isBackup ? (
             <div className="flex flex-col gap-2 flex-1 min-w-0">
               <div className="flex gap-2">
@@ -474,6 +487,14 @@ export default function RescueCard({ report, onUpdate, user }) {
           report={report}
           user={user}
           onClose={() => setIsChatOpen(false)}
+        />
+      )}
+
+      {isHeroCardOpen && (
+        <HeroCardModal
+          report={report}
+          user={user}
+          onClose={() => setIsHeroCardOpen(false)}
         />
       )}
     </article>
